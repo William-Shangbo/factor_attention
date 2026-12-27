@@ -1,0 +1,415 @@
+\documentclass[10pt,aspectratio=169]{beamer}
+
+\usetheme{Madrid}
+\useinnertheme{circles}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{navigation symbols}{}
+\usefonttheme{professionalfonts}
+\usepackage{fontspec}
+\setsansfont{Helvetica Neue}
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage{hyperref}
+\usepackage{appendixnumberbeamer}
+
+\definecolor{mainblue}{RGB}{0,73,131}
+\definecolor{accentred}{RGB}{180,30,30}
+\definecolor{darkgreen}{RGB}{0,120,65}
+\definecolor{lightgray}{RGB}{245,246,248}
+\definecolor{textgray}{RGB}{95,95,95}
+\setbeamercolor{normal text}{fg=black,bg=white}
+\setbeamercolor{structure}{fg=mainblue}
+\setbeamercolor{title}{fg=white,bg=mainblue}
+\setbeamercolor{subtitle}{fg=white,bg=mainblue}
+\setbeamercolor{frametitle}{fg=white,bg=mainblue}
+\setbeamercolor{block title}{fg=white,bg=mainblue}
+\setbeamercolor{block body}{fg=black,bg=lightgray}
+\setbeamercolor{block title example}{fg=white,bg=darkgreen}
+\setbeamercolor{block body example}{fg=black,bg=lightgray}
+\setbeamercolor{block title alerted}{fg=white,bg=accentred}
+\setbeamercolor{block body alerted}{fg=black,bg=lightgray}
+\setbeamercolor{footline}{fg=mainblue,bg=white}
+\setbeamersize{text margin left=0.6cm,text margin right=0.6cm}
+\addtobeamertemplate{frametitle}{}{\vspace{0.15em}}
+\setlength{\leftmargini}{1.1em}
+\setlength{\leftmarginii}{1em}
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+    \begin{beamercolorbox}[wd=.32\paperwidth,ht=2.5ex,dp=1ex,left]{footline}
+      \hspace*{1.5ex}QRT Factor Project
+    \end{beamercolorbox}
+    \begin{beamercolorbox}[wd=.34\paperwidth,ht=2.5ex,dp=1ex,center]{footline}
+      Attention Version
+    \end{beamercolorbox}
+    \begin{beamercolorbox}[wd=.32\paperwidth,ht=2.5ex,dp=1ex,right]{footline}
+      \insertframenumber/\inserttotalframenumber\hspace*{1.5ex}
+    \end{beamercolorbox}
+  }\vskip0pt%
+}
+
+\title[Residual Attention]{Residual Attention for\\Equity Return Prediction}
+\subtitle{From Signal Extraction to a Fixed Stiefel-Constrained Model}
+\author{QRT Challenge 2022 | Attention Research Note}
+\institute{Learning Factors for Stock Market Returns Prediction}
+\date{December 2026}
+
+\tikzset{
+  flowbox/.style={rectangle,rounded corners=3pt,draw=mainblue,very thick,
+    fill=mainblue!8,minimum height=0.82cm,minimum width=2.15cm,
+    align=center,font=\footnotesize,inner sep=4pt},
+  flowproc/.style={rectangle,rounded corners=3pt,draw=accentred,very thick,
+    fill=accentred!8,minimum height=0.82cm,minimum width=2.15cm,
+    align=center,font=\footnotesize,inner sep=4pt},
+  steparr/.style={-{Stealth[length=4.5pt]},thick,mainblue},
+  feedback/.style={-{Stealth[length=4.5pt]},thick,accentred}
+}
+
+\begin{document}
+
+\begin{frame}[plain]
+  \vspace*{0.6cm}
+  \begin{beamercolorbox}[wd=0.92\paperwidth,sep=12pt,center,rounded=true]{title}
+    {\usebeamerfont{title}\LARGE \inserttitle\par}
+    \vspace{0.35em}
+    {\usebeamerfont{subtitle}\large \insertsubtitle\par}
+  \end{beamercolorbox}
+  \vspace{1.0cm}
+  \centering
+  {\large \insertauthor\par}
+  \vspace{0.45cm}
+  {\normalsize \insertinstitute\par}
+  \vspace{0.6cm}
+  {\small \insertdate\par}
+  \vfill
+  {\small\color{textgray}Cross-sectional cosine objective \; $\cdot$ \; Dynamic time weights \; $\cdot$ \; Stiefel-valid export\par}
+\end{frame}
+
+\section{Challenge}
+\begin{frame}{Original Challenge: Learn a Fixed Linear Factor Model}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.47\textwidth}
+\begin{block}{Data and submission}
+\begin{itemize}\setlength\itemsep{3pt}
+  \item 50 training stocks with 754 daily returns
+  \item Predict the next-day cross-section for 50 other stocks over the same dates
+  \item Lookback depth $D=250$ and factor count $F=10$
+  \item Submit $A\in\mathbb{R}^{250\times10}$ and $\beta\in\mathbb{R}^{10}$
+\end{itemize}
+\end{block}
+\begin{alertblock}{Deployment constraint}
+\centering
+\vspace{-3pt}
+\[
+  \widehat{R}_t = X_t A\beta,
+  \qquad A^\top A=I_{10}.
+\]
+\vspace{-5pt}
+\small The submitted predictor is fixed and linear in each stock's own lagged returns.
+\end{alertblock}
+\column{0.49\textwidth}
+\begin{block}{Official metric}
+\centering
+\[
+\operatorname{Score}(A,\beta)=
+\frac{1}{504}\sum_{t=250}^{753}
+\frac{\widehat R_t^\top R_t}
+{\|\widehat R_t\|_2\,\|R_t\|_2}.
+\]
+\end{block}
+\begin{itemize}\setlength\itemsep{4pt}
+  \item One cosine is computed across all 50 test stocks on each date.
+  \item The 504 daily cosine values are averaged.
+  \item If any Stiefel constraint error exceeds $10^{-6}$, the score is $-1$.
+\end{itemize}
+\end{columns}
+\vspace{2pt}
+\centering
+\scriptsize Official challenge: \url{https://challengedata.ens.fr/challenges/72}
+\end{frame}
+
+\section{From signals to training}
+\begin{frame}{How the Problem Moves from Signal Extraction to Model Training}
+\centering
+\resizebox{0.97\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.58cm and 0.58cm]
+  \node[flowbox] (raw) {Training returns\\$R\in\mathbb{R}^{754\times50}$};
+  \node[flowproc,right=of raw] (split) {Causal windows\\$H_t\in\mathbb{R}^{50\times250}$};
+  \node[flowbox,right=of split] (decomp) {Common / residual\\signal decomposition};
+  \node[flowproc,right=of decomp] (tokens) {Weekly and monthly\\state Tokens};
+  \node[flowbox,below=1.1cm of tokens] (att) {Attention reweights\\lag contributions};
+  \node[flowproc,left=of att] (fit) {Cosine-aligned\\direction fitting};
+  \node[flowbox,left=of fit] (export) {Cayley map to\\$A^\top A=I_{10}$};
+  \node[flowproc,left=of export] (metric) {Fixed $A,\beta$\\and official metric};
+  \draw[steparr] (raw)--(split);
+  \draw[steparr] (split)--(decomp);
+  \draw[steparr] (decomp)--(tokens);
+  \draw[steparr] (tokens)--(att);
+  \draw[steparr] (att)--(fit);
+  \draw[steparr] (fit)--(export);
+  \draw[steparr] (export)--(metric);
+  \draw[feedback,dashed] (metric.south) -- ++(0,-0.38) -| node[below,near start,font=\scriptsize]{training-only model selection} (fit.south);
+\end{tikzpicture}}
+\vspace{0.25cm}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.49\textwidth}
+\begin{exampleblock}{Signal extraction}
+\small Estimate a useful 250-lag direction from shared stock movements and stock-specific residuals. Retain residual variance when approximating the length of a future 50-stock vector.
+\end{exampleblock}
+\column{0.49\textwidth}
+\begin{exampleblock}{Model training}
+\small Estimate temporal coefficients against an expected-cosine surrogate, then turn the resulting direction into a valid fixed $A,\beta$ submission.
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+\section{Attention}
+\begin{frame}{Attention: Query, Keys, Scores, and Values}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.38\textwidth}
+\begin{block}{The basic operation}
+\small
+\[
+\begin{aligned}
+  s_j &= f(q,k_j),\\
+  \alpha_j &= \frac{\exp(s_j)}{\sum_m\exp(s_m)},\\
+  o &= \sum_j\alpha_jv_j.
+\end{aligned}
+\]
+\small
+The query asks which history matters. Keys describe candidate history. Values carry the information combined by the weights.
+\end{block}
+\column{0.59\textwidth}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.44cm and 0.55cm]
+  \node[flowbox] (q) {Query\\current state $q_t$};
+  \node[flowbox,right=of q] (match) {Compare\\$f(q_t,k_j)$};
+  \node[flowproc,right=of match] (soft) {Softmax\\$\alpha_j$};
+  \node[flowbox,right=of soft] (sum) {Weighted values\\$\sum_j\alpha_jv_j$};
+  \node[flowbox,below=0.92cm of match] (keys) {Keys\\past states $k_j$};
+  \node[flowbox,below=0.92cm of sum] (values) {Values\\lag contributions $v_j$};
+  \draw[steparr] (q)--(match);
+  \draw[steparr] (keys)--(match);
+  \draw[steparr] (match)--(soft);
+  \draw[steparr] (soft)--(sum);
+  \draw[steparr] (values)--(sum);
+\end{tikzpicture}}
+\end{columns}
+\vspace{0.45cm}
+\begin{alertblock}{How this version uses attention}
+\small Attention weights reweight historical blocks while training one fixed lag direction. Inference uses the exported direction.
+\end{alertblock}
+\end{frame}
+
+\begin{frame}{Token Construction: Residual Correlation and Residual Volatility}
+\footnotesize
+\begin{block}{First isolate idiosyncratic history}
+Divide each stock's returns by its volatility. Remove the top four modes of the training-stock correlation matrix and rescale each residual series to unit volatility. Write $\epsilon_{i,t}$ for this residual.
+\end{block}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.48\textwidth}
+\begin{exampleblock}{Weekly Token: 5 trading days}
+For stock $i$ and block $j$, the peer series uses the other training stocks:
+\[
+m_{i,j}=\frac{1}{N-1}\sum_{r\ne i}z_{r,j}.
+\]
+\[
+\rho_{i,j}=\frac{\langle\epsilon_{i,j},m_{i,j}\rangle}
+{\|\epsilon_{i,j}\|_2\|m_{i,j}\|_2+\varepsilon}.
+\]
+The latest week queries the other 49 weeks using this cosine similarity.
+\end{exampleblock}
+\column{0.48\textwidth}
+\begin{exampleblock}{Monthly Token: 20 trading days}
+\[
+v_{i,j}=\log\left(\frac{1}{20}\sum_{d\in j}\epsilon_{i,d}^{2}
++10^{-5}\right).
+\]
+The latest block queries 11 earlier blocks. The oldest ten days fall outside the 12 complete blocks.
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+\begin{frame}{Attention Weights and the Training Diagram}
+\small
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.48\textwidth}
+\begin{block}{Scores used in the reported candidate}
+\small
+\[
+\begin{aligned}
+s^{(w)}_{i,j} &= 0.5(\rho_{i,j}-\rho_{i,q})^2,\\
+\alpha^{(w)}_{i,j} &= 49\,\operatorname{softmax}_j(s^{(w)}_{i,j}).
+\end{aligned}
+\]
+\[
+\begin{aligned}
+s^{(m)}_{i,j} &= -0.5(v_{i,j}-v_{i,q})^2,\\
+\alpha^{(m)}_{i,j} &= 11\,\operatorname{softmax}_j(s^{(m)}_{i,j}).
+\end{aligned}
+\]
+\end{block}
+\begin{itemize}\setlength\itemsep{3pt}
+  \item Weekly weights favor blocks with a different peer-overlap state from the query.
+  \item Monthly weights favor blocks with a similar residual-energy state.
+  \item Both strengths are fixed at 0.5. Setting both to zero gives unit multipliers at every lag.
+\end{itemize}
+\column{0.49\textwidth}
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.44cm and 0.5cm]
+  \node[flowbox] (history) {Train histories\\and next-day labels};
+  \node[flowproc,right=of history] (resid) {Standardize, remove\\top-four common modes};
+  \node[flowbox,right=of resid] (states) {Build weekly $\rho$\\and monthly $v$ Tokens};
+  \node[flowproc,below=1.0cm of states] (weights) {Fixed score rules\\and softmax weights};
+  \node[flowbox,left=of weights] (fit) {Fit lag direction\\with cosine surrogate};
+  \node[flowproc,left=of fit] (smooth) {Blend branches\\and smooth residual};
+  \node[flowbox,below=1.0cm of fit] (export) {Cayley export\\$A,\beta$};
+  \draw[steparr] (history)--(resid);
+  \draw[steparr] (resid)--(states);
+  \draw[steparr] (states)--(weights);
+  \draw[steparr] (weights)--(fit);
+  \draw[steparr] (fit)--(smooth);
+  \draw[steparr] (smooth)|-(export);
+\end{tikzpicture}}
+\end{columns}
+\end{frame}
+
+\section{Objective and export}
+\begin{frame}{Cosine-Aligned Training and Stiefel Export}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.52\textwidth}
+\begin{block}{Fit a time direction}
+Let $H_t$ contain common-mode 250-day lag windows and let $g_t$ be the next-day common signal. Define $b_t=H_t^\top g_t/\widehat r_t$, where $\widehat r_t^2=\|g_t\|_2^2+\widehat q_t$. The fitted direction maximizes:
+\small
+\[
+\begin{aligned}
+\max_{\|w\|_2=1}\;\frac{1}{T}\sum_t
+\frac{w^\top b_t}
+{\sqrt{\|H_tw\|_2^2+
+\sum_{\ell=1}^{250}\widehat q_{t,\ell}w_\ell^2}}.
+\end{aligned}
+\]
+\end{block}
+\begin{itemize}\setlength\itemsep{2pt}
+  \item $b_t$ is the lagged product with the normalized next-day common signal.
+  \item $\widehat q_{t,\ell}$ estimates residual prediction energy at each lag.
+  \item L-BFGS makes five updates from the lagged cross-product initialization.
+\end{itemize}
+\column{0.45\textwidth}
+\begin{alertblock}{Build the reported direction}
+\[
+w_{\rm base}=0.67w_{\rm common}+0.33w_{\rm robust},
+\]
+\[
+w=\operatorname{normalize}
+\left(w_{\rm base}+0.35w_{\rm residual-attn}\right).
+\]
+The residual attention direction is smoothed with a one-day Gaussian kernel.
+\end{alertblock}
+\begin{exampleblock}{Export}
+\small A rank-two Cayley rotation maps the V1 Stiefel matrix toward $w$. Least squares sets the overall scale in $\beta$. Therefore $A^\top A=I_{10}$ remains satisfied and the exported 2,510 numbers reproduce the fixed direction.
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+\section{Results}
+\begin{frame}{Results Under the Official Cosine Definition}
+\small
+\begin{block}{Five-fold pooled out-of-fold evaluation}
+Each fold trains on 40 stocks and predicts its 10 held-out stocks. Predictions are stitched together so that every date has one 50-stock vector. The official daily cross-sectional cosine is then averaged across 504 dates. All fold directions are unit-normalized before stitching.
+\end{block}
+\centering
+\begin{tabular}{@{}lrr@{}}
+\toprule
+\textbf{Model} & \textbf{Pooled OOF cosine} & \textbf{Change from prior row}\\
+\midrule
+V1, retrained within each fold & 0.039683 & ---\\
+Previous correlation--volatility attention & 0.059923 & +0.020240\\
+Residual model with equal time weights & 0.065849 & +0.005926\\
+Residual model with weekly and monthly attention & \textbf{0.066243} & \textbf{+0.000394}\\
+\bottomrule
+\end{tabular}
+\vspace{0.35cm}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.48\textwidth}
+\begin{exampleblock}{Attention contribution}
+Holding the residual model fixed, time weighting adds 0.000394 to pooled cosine. Most of the gain over V1 is already present with equal weights.
+\end{exampleblock}
+\column{0.48\textwidth}
+\begin{alertblock}{Submission validity}
+The new CSV has 2,510 values. Its maximum Stiefel error is $4.44\times10^{-15}$. Re-reading the export reproduces the target direction.
+\end{alertblock}
+\end{columns}
+\end{frame}
+
+\begin{frame}{What the Results Say}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.48\textwidth}
+\begin{block}{Data structure}
+\begin{itemize}\setlength\itemsep{4pt}
+  \item The first two eigenvalues of the 50-stock correlation matrix are 8.59 and 5.14.
+  \item The first two modes explain about 27.5\% of standardized cross-sectional variance.
+  \item Removing four common modes exposes residual lag structure that adds value in the local pooled evaluation.
+\end{itemize}
+\end{block}
+\column{0.48\textwidth}
+\begin{exampleblock}{Temporal interpretation}
+\begin{itemize}\setlength\itemsep{4pt}
+  \item The weekly rule increases the relative contribution of blocks whose peer-overlap state differs from the latest week.
+  \item The monthly rule concentrates weight near the latest residual-energy state.
+  \item Time weighting raises cosine in all five folds. The pooled gain is 0.000394 on this split.
+\end{itemize}
+\end{exampleblock}
+\end{columns}
+\vspace{0.2cm}
+\begin{alertblock}{Public-score context}
+\small The archived V1 public score is 0.0831. The previous correlation--volatility submission scored 0.052. The residual model's 0.066243 comes from local validation. Its public performance remains unknown.
+\end{alertblock}
+\end{frame}
+
+\begin{frame}{Evidence, Limits, and Next Submission Check}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.49\textwidth}
+\begin{block}{Local results}
+\begin{itemize}\setlength\itemsep{4pt}
+  \item The metric implementation matches the official per-date, 50-stock cosine.
+  \item The fixed candidate outperforms the previous attention candidate in the selected pooled OOF split.
+  \item Its factor matrix satisfies the Stiefel constraint to numerical precision.
+\end{itemize}
+\end{block}
+\column{0.47\textwidth}
+\begin{alertblock}{Limits}
+\begin{itemize}\setlength\itemsep{4pt}
+  \item The hidden test set contains 50 other stocks.
+  \item Repeated model and hyperparameter experiments create selection bias in local OOF scores.
+  \item The full-training cosine of 0.093199 measures fit on the training stocks.
+\end{itemize}
+\end{alertblock}
+\end{columns}
+\vspace{0.2cm}
+\centering
+\small A public evaluation would use \texttt{attention\_version/results/cross\_section/submission.csv}.
+\end{frame}
+
+\pdfstringdefDisableCommands{\def\translate#1{#1}}
+\appendix
+\begin{frame}{Reproducibility}
+\small
+\begin{itemize}\setlength\itemsep{5pt}
+  \item Training data: the local QRT X and Y files, with 50 stocks and the shared 754-day timeline.
+  \item Main implementation: \texttt{attention\_version/cross\_section\_model.py}.
+  \item Experiment and export: \texttt{attention\_version/cross\_section\_experiment.py}.
+  \item Output: \texttt{attention\_version/results/cross\_section/submission.csv}.
+  \item Pooled official-metric evaluation: five seeded 40/10 stock folds, stitched to 50 stocks per date before scoring.
+  \item Export checks: shape, finite values, index, Stiefel orthogonality, and predicted-direction equality.
+\end{itemize}
+\vfill
+\begin{block}{Official challenge definition}
+\url{https://challengedata.ens.fr/challenges/72}
+\end{block}
+\end{frame}
+
+\end{document}

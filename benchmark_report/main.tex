@@ -1,0 +1,366 @@
+\documentclass[10pt,aspectratio=169]{beamer}
+
+% ---------- Theme ----------
+\usetheme{Madrid}
+\useinnertheme{circles}
+\setbeamertemplate{blocks}[rounded][shadow=false]
+\setbeamertemplate{navigation symbols}{}
+
+% ---------- Fonts ----------
+\usefonttheme{professionalfonts}
+\usepackage{fontspec}
+\IfFontExistsTF{Fira Sans}{
+  \setsansfont{Fira Sans}[
+    BoldFont       = {Fira Sans SemiBold},
+    ItalicFont     = {Fira Sans Italic},
+    BoldItalicFont = {Fira Sans SemiBold Italic},
+  ]
+}{
+  \setsansfont{TeX Gyre Heros}
+}
+\IfFontExistsTF{Fira Mono}{\setmonofont{Fira Mono}}{}
+
+% ---------- Packages ----------
+\usepackage{amsmath,amssymb,bm}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,calc}
+\usepackage{hyperref}
+\usepackage{appendixnumberbeamer}
+
+% ---------- Colors ----------
+\definecolor{mainblue}{RGB}{0,73,131}
+\definecolor{accentred}{RGB}{180,30,30}
+\definecolor{darkgreen}{RGB}{0,120,65}
+\definecolor{lightgray}{RGB}{245,246,248}
+\definecolor{textgray}{RGB}{95,95,95}
+
+\setbeamercolor{normal text}{fg=black,bg=white}
+\setbeamercolor{structure}{fg=mainblue}
+\setbeamercolor{title}{fg=white,bg=mainblue}
+\setbeamercolor{subtitle}{fg=white,bg=mainblue}
+\setbeamercolor{frametitle}{fg=white,bg=mainblue}
+\setbeamercolor{block title}{fg=white,bg=mainblue}
+\setbeamercolor{block body}{fg=black,bg=lightgray}
+\setbeamercolor{block title example}{fg=white,bg=darkgreen}
+\setbeamercolor{block body example}{fg=black,bg=lightgray}
+\setbeamercolor{block title alerted}{fg=white,bg=accentred}
+\setbeamercolor{block body alerted}{fg=black,bg=lightgray}
+\setbeamercolor{footline}{fg=mainblue,bg=white}
+
+% ---------- Spacing / Frame title ----------
+\setbeamersize{text margin left=0.6cm,text margin right=0.6cm}
+\addtobeamertemplate{frametitle}{}{\vspace{0.15em}}
+\setlength{\leftmargini}{1.1em}
+\setlength{\leftmarginii}{1em}
+
+% ---------- Footer ----------
+\setbeamertemplate{footline}{%
+  \leavevmode\hbox{%
+    \begin{beamercolorbox}[wd=.33\paperwidth,ht=2.5ex,dp=1ex,left]{footline}%
+      \hspace*{1.5ex}\insertshortauthor
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.34\paperwidth,ht=2.5ex,dp=1ex,center]{footline}%
+      \insertshorttitle
+    \end{beamercolorbox}%
+    \begin{beamercolorbox}[wd=.33\paperwidth,ht=2.5ex,dp=1ex,right]{footline}%
+      \insertframenumber/\inserttotalframenumber\hspace*{1.5ex}
+    \end{beamercolorbox}%
+  }\vskip0pt%
+}
+
+% ---------- Title metadata ----------
+\title[Stiefel Factor Model]{Prior-Informed Factor Learning\\on the Stiefel Manifold}
+\subtitle{QRT Challenge 2022 --- Version 1}
+\author[J.\ Weng]{Jiayi Weng}
+\institute{Department of Computer Science, Tsinghua University}
+\date{April 2026}
+
+% ---------- TikZ helpers ----------
+\tikzset{
+  flowbox/.style={
+    rectangle,rounded corners=3pt,draw=mainblue,very thick,
+    fill=mainblue!8,minimum height=0.92cm,minimum width=2.55cm,
+    align=center,font=\footnotesize,inner sep=4pt
+  },
+  flowproc/.style={
+    rectangle,rounded corners=3pt,draw=accentred,very thick,
+    fill=accentred!8,minimum height=0.92cm,minimum width=2.55cm,
+    align=center,font=\footnotesize,inner sep=4pt
+  },
+  steparr/.style={-{Stealth[length=4.5pt]},thick,mainblue},
+  feedback/.style={-{Stealth[length=4.5pt]},thick,accentred}
+}
+
+\begin{document}
+
+% -------------------- TITLE PAGE --------------------
+\begin{frame}[plain]
+  \vspace*{0.6cm}
+  \begin{beamercolorbox}[wd=0.92\paperwidth,sep=10pt,center,rounded=true]{title}
+    {\usebeamerfont{title}\LARGE \inserttitle\par}
+    \vspace{0.35em}
+    {\usebeamerfont{subtitle}\large \insertsubtitle\par}
+  \end{beamercolorbox}
+
+  \vspace{1.05cm}
+  \centering
+  {\large \insertauthor\par}
+  \vspace{0.55cm}
+  {\normalsize \insertinstitute\par}
+  \vspace{0.65cm}
+  {\small \insertdate\par}
+
+  \vfill
+  {\small\color{textgray}Factor model with domain-informed prior $\cdot$ Stiefel manifold optimisation $\cdot$ Cayley retraction\par}
+\end{frame}
+
+\section{Challenge Setup}
+
+\begin{frame}{Challenge Data: Problem Formulation \& Evaluation}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.47\textwidth}
+\begin{block}{Input / Output}
+\begin{itemize}\setlength\itemsep{2pt}
+  \item $\bm{X}_{\text{raw}}\in\mathbb{R}^{50\times 754}$: 50 stocks, 754 days
+  \item First 250 days = lookback window
+  \item $\bm{Y}\in\mathbb{R}^{50\times 504}$: target future returns
+  \item Submission: 2510-dim vector encoding $\bm{A}$ and $\bm{\beta}$
+\end{itemize}
+\end{block}
+
+\vspace{-2pt}
+\begin{alertblock}{Linear Factor Model}
+\vspace{-5pt}
+\[
+  \hat{\bm{Y}} = \bm{X}_{\text{res}}\,\bm{A}\,\bm{\beta},
+  \qquad
+  \bm{A}^{\!\top}\bm{A} = \bm{I}_{10}
+\]
+\vspace{-8pt}
+\end{alertblock}
+
+\column{0.49\textwidth}
+\begin{block}{Evaluation: Mean Cosine Similarity}
+\vspace{-2pt}
+\[
+  \cos_t = \frac{\bm{Y}_{:,t}^{\top}\hat{\bm{Y}}_{:,t}}
+  {\|\bm{Y}_{:,t}\|\,\|\hat{\bm{Y}}_{:,t}\|},
+  \qquad
+  \text{Score}=\frac{1}{T}\sum_{t=1}^{T}\cos_t
+\]
+\vspace{-8pt}
+\end{block}
+
+\begin{itemize}\setlength\itemsep{2pt}
+  \item If $\bm{A}^{\!\top}\bm{A}\neq\bm{I}$, score $=-1$ (orthonormality gate)
+  \item Scale-invariant: only prediction \textbf{direction} matters
+  \item Best V1: \textbf{0.1334} vs. AR(10) baseline 0.024 ($+455\%$)
+\end{itemize}
+\end{columns}
+\end{frame}
+
+\section{Data Flow}
+
+\begin{frame}{Version 1 --- Data Pipeline}
+\centering
+\resizebox{0.94\textwidth}{!}{%
+\begin{tikzpicture}[node distance=0.8cm and 1.05cm]
+  \node[flowbox] (xraw) {$\bm{X}_{\text{raw}}$\\[-1pt]{\scriptsize $50\times 754$}};
+  \node[flowproc, right=of xraw] (xresh) {$\bm{X}_{\text{reshaped}}$\\[-1pt]{\scriptsize $25200\times 250$}};
+  \node[flowbox, right=of xresh] (aprior) {$\bm{A}_{\text{prior}}$\\[-1pt]{\scriptsize $250\times 10$}};
+
+  \node[flowproc, below=1.15cm of xresh] (cayley) {Cayley Retraction\\[-1pt]{\scriptsize $(\bm{A}_i,\bm{\beta}_i)$}};
+  \node[flowproc, right=of cayley] (pred) {Prediction\\[-1pt]{\scriptsize $\hat{\bm{Y}}=\bm{X}\bm{A}\bm{\beta}$}};
+  \node[flowbox, right=of pred] (assess) {Assessment\\[-1pt]{\scriptsize Mean cosine}};
+
+  \draw[steparr] (xraw) -- node[above,font=\scriptsize]{lag \& stack} (xresh);
+  \draw[steparr] (xresh) -- node[above,font=\scriptsize]{factor projection} (pred);
+  \draw[steparr] (aprior) -- node[right,font=\scriptsize]{initialise} (cayley);
+  \draw[steparr] (cayley) -- node[above,font=\scriptsize]{$\bm{A}_{\text{new}}$} (pred);
+  \draw[steparr] (pred) -- node[above,font=\scriptsize]{evaluate} (assess);
+  \draw[feedback,dashed] (assess.south) -- ++(0,-0.42) -| node[below,near start,font=\scriptsize]{gradient feedback} (cayley.south);
+\end{tikzpicture}%
+}
+
+\vspace{0.45cm}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.47\textwidth}
+\begin{exampleblock}{Key Idea}
+\small The Stiefel constraint $\bm{A}^{\!\top}\bm{A}=\bm{I}$ enforces \textbf{orthogonal factors} and avoids redundancy.
+\end{exampleblock}
+\column{0.49\textwidth}
+\begin{exampleblock}{Optimisation Loop}
+\small Alternate between updating $\bm{A}$ with Cayley retraction and updating $\bm{\beta}$ with OLS.
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+\section{Prior Design}
+
+\begin{frame}{Domain-Informed Prior: Mathematical Formulation}
+\small
+The prior $\bm{A}_{\text{prior}}$ is built from \textbf{10 financially motivated factor templates}, then orthogonalised via Gram--Schmidt to satisfy $\bm{A}^{\!\top}\bm{A}=\bm{I}_{10}$.
+
+\bigskip
+\centering
+\scriptsize
+\begin{tabular}{@{}clll@{}}
+\toprule
+\textbf{\#} & \textbf{Factor Name} & \textbf{Lag Range} & \textbf{Weight Function} \\
+\midrule
+0 & Short-term Reversal   & $1$--$5$     & $w_d=-1$ \\
+1 & Near-term Momentum    & $5$--$20$    & $w_d=e^{-\alpha\ell},\ \alpha=2/16$ \\
+2 & Mid-term Momentum     & $20$--$60$   & $w_d=e^{-\alpha\ell},\ \alpha=3/40$ \\
+3 & Long-term Momentum    & $60$--$120$  & $w_d=e^{-\alpha\ell},\ \alpha=3/60$ \\
+4 & Long-term Reversal    & $120$--$250$ & $w_d=-1$ \\
+5 & 5-day Mean Reversion  & $1$--$5$     & $w_d=-1/\sqrt{5}$ \\
+6 & 20-day Mean Reversion & $1$--$20$    & $w_d=-1/\sqrt{20}$ \\
+7 & 60-day Mean Reversion & $1$--$60$    & $w_d=-1/\sqrt{60}$ \\
+8 & Volatility            & $1$--$20$    & $w_d=-e^{-\alpha\ell}$ \\
+9 & Acceleration          & $1$--$15$    & $w_d=+1\ (d\le5),\ -0.5\ (5<d\le15)$ \\
+\bottomrule
+\end{tabular}
+
+\bigskip
+\raggedright
+After construction, \textbf{Gram--Schmidt} produces $\bm{A}_{\text{prior}}$ with $\bm{A}^{\!\top}\bm{A}=\bm{I}_{10}$ (max deviation $\sim 10^{-15}$).
+\end{frame}
+
+\begin{frame}{Domain-Informed Prior: Financial Rationale}
+\small
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.485\textwidth}
+\begin{block}{Momentum Factors (\#1--3)}
+\begin{itemize}\setlength\itemsep{2pt}
+  \item \textbf{Jegadeesh \& Titman (1993)}: strong recent winners tend to keep outperforming.
+  \item Exponential decay reflects information diffusion: more recent returns matter more.
+  \item Three horizons capture fast, medium, and slow incorporation of information.
+\end{itemize}
+\end{block}
+
+\begin{block}{Reversal Factors (\#0, 4--7)}
+\begin{itemize}\setlength\itemsep{2pt}
+  \item \textbf{De Bondt \& Thaler (1985)}: overreaction can create later reversal.
+  \item Short-term reversals correct news overreaction within days.
+  \item Long-term reversals capture multi-month overoptimism.
+  \item $1/\sqrt{N}$ scaling normalises cumulative returns across windows.
+\end{itemize}
+\end{block}
+
+\column{0.485\textwidth}
+\begin{block}{Volatility Factor (\#8)}
+\begin{itemize}\setlength\itemsep{2pt}
+  \item \textbf{Low-volatility anomaly} (Ang et al., 2006): higher recent volatility predicts lower future returns.
+  \item Negative exponential weights penalise volatile recent history.
+\end{itemize}
+\end{block}
+
+\begin{block}{Acceleration Factor (\#9)}
+\begin{itemize}\setlength\itemsep{2pt}
+  \item Measures the \textbf{second derivative} of returns.
+  \item Positive weights on days 1--5 and negative weights on days 5--15 model trend acceleration or deceleration.
+  \item Related to price-trajectory curvature in microstructure-style models.
+\end{itemize}
+\end{block}
+\end{columns}
+\end{frame}
+
+\section{Training \& Iteration}
+
+\begin{frame}{Optimisation on the Stiefel Manifold}
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.56\textwidth}
+\begin{block}{1. Gram--Schmidt Orthogonalisation}
+\vspace{-4pt}
+\[
+  \bm{u}_i = \bm{v}_i - \sum_{j<i}
+  \frac{\bm{v}_i^{\top}\bm{u}_j}{\bm{u}_j^{\top}\bm{u}_j}\,\bm{u}_j,
+  \qquad
+  \bm{a}_i = \frac{\bm{u}_i}{\|\bm{u}_i\|}
+\]
+\vspace{-7pt}
+\end{block}
+
+\begin{alertblock}{2. Cayley Retraction}
+\vspace{-3pt}
+\[
+  \bm{G} = \nabla_{\!\bm{A}}\mathcal{L}\,\bm{A}^{\!\top}
+          - \bm{A}\,\nabla_{\!\bm{A}}\mathcal{L}^{\!\top}
+\]
+\vspace{-8pt}
+\[
+  \bm{A}_{k+1}=\bigl(\bm{I}-\tfrac{\tau}{2}\bm{G}\bigr)
+  \bigl(\bm{I}+\tfrac{\tau}{2}\bm{G}\bigr)^{-1}\bm{A}_k
+\]
+\vspace{-10pt}
+\begin{itemize}\small\setlength\itemsep{1pt}
+  \item $\bm{G}$ is skew-symmetric, so the update stays orthogonal.
+  \item It is a second-order geodesic approximation with only a linear solve.
+\end{itemize}
+\vspace{-2pt}
+\end{alertblock}
+
+\column{0.40\textwidth}
+\begin{block}{3. Alternating Iteration}
+\centering
+\resizebox{0.92\linewidth}{!}{%
+\begin{tikzpicture}[node distance=0.34cm]
+  \node[flowbox, minimum width=3.35cm, minimum height=0.58cm, font=\scriptsize] (init) {Init $\bm{A}_{\text{prior}}$, OLS $\bm{\beta}$};
+  \node[flowbox, below=of init, minimum width=3.35cm, minimum height=0.58cm, font=\scriptsize] (grad) {Compute $\nabla_{\!\bm{A}}\mathcal{L}$ (MSE)};
+  \node[flowbox, below=of grad, minimum width=3.35cm, minimum height=0.58cm, font=\scriptsize] (cayley2) {Cayley retraction $\to \bm{A}_{k+1}$};
+  \node[flowbox, below=of cayley2, minimum width=3.35cm, minimum height=0.58cm, font=\scriptsize] (beta) {OLS update $\bm{\beta}$};
+  \node[flowbox, below=of beta, minimum width=3.35cm, minimum height=0.58cm, font=\scriptsize] (check) {Check orthonormality};
+  \draw[steparr] (init) -- (grad);
+  \draw[steparr] (grad) -- (cayley2);
+  \draw[steparr] (cayley2) -- (beta);
+  \draw[steparr] (beta) -- (check);
+  \draw[feedback] (check.east) -- ++(0.40,0) |- (grad.east);
+\end{tikzpicture}%
+}
+\end{block}
+
+\vspace{0.10cm}
+\begin{exampleblock}{Multi-Start Strategy}
+\scriptsize
+\begin{enumerate}\setlength\itemsep{1pt}
+  \item Prior + 1000 iterations ($\mathrm{lr}=0.3$)
+  \item 5000 random Stiefel matrices
+  \item Best random start + 500-step fine-tuning
+  \item 10 extra starts $\times$ 300 iterations
+  \item L2-$\lambda$ sweep
+\end{enumerate}
+\end{exampleblock}
+\end{columns}
+\end{frame}
+
+\section{Limitations \& Future Work}
+
+\begin{frame}{Limitations \& Future Directions}
+\small
+\begin{columns}[T,totalwidth=\textwidth]
+\column{0.485\textwidth}
+\begin{alertblock}{Current Limitations}
+\begin{enumerate}\setlength\itemsep{3pt}
+  \item \textbf{Factor significance.} No formal test ($t$-test, Fama--MacBeth); some factors may be redundant after Gram--Schmidt.
+  \item \textbf{Prior \& local optima.} A strong prior may trap optimisation in a local basin; multi-start is not systematic.
+  \item \textbf{Prior may not help.} Momentum/reversal structure can fail during regime changes or crises.
+  \item \textbf{Ad-hoc iteration budget.} Iteration counts and learning rates were set heuristically.
+\end{enumerate}
+\end{alertblock}
+
+\column{0.485\textwidth}
+\begin{block}{Planned Improvements (V2+)}
+\begin{enumerate}\setlength\itemsep{3pt}
+  \item \textbf{Adaptive optimisation.} Replace fixed learning rates with Adam or Riemannian SGD + momentum.
+  \item \textbf{Factor selection.} Add LASSO / elastic-net on $\bm{\beta}$ and AIC/BIC.
+  \item \textbf{Non-linear extensions.} Explore neural factor extraction and residual attention.
+  \item \textbf{Cross-validation.} Use rolling-window or walk-forward validation.
+  \item \textbf{Regime-aware priors.} Use HMM-based regime detection to adapt prior weights.
+\end{enumerate}
+\end{block}
+\end{columns}
+\end{frame}
+
+\end{document}
